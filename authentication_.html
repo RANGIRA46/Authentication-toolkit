@@ -1,0 +1,431 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Crypto Authentication Demo</title>
+  <style>
+    :root{--bg:#0f1724;--card:#0b1220;--accent:#06b6d4;--muted:#94a3b8;--glass:rgba(255,255,255,0.03)}
+    html,body{height:100%;margin:0;font-family:Inter,ui-sans-serif,system-ui,Segoe UI,Roboto,'Helvetica Neue',Arial}
+    body{background:linear-gradient(180deg,#071123 0%, #071c2b 100%);color:#e6eef6;padding:24px}
+    header{display:flex;align-items:center;gap:16px;margin-bottom:18px}
+    h1{margin:0;font-size:20px}
+    p.lead{margin:4px 0 0;color:var(--muted)}
+    .grid{display:grid;grid-template-columns:1fr;gap:16px;max-width:1100px}
+    @media(min-width:980px){.grid{grid-template-columns:repeat(2,1fr)}}
+    .card{background:var(--card);padding:14px;border-radius:12px;box-shadow:0 6px 18px rgba(2,6,23,0.6);border:1px solid rgba(255,255,255,0.02)}
+    .card h2{margin:0 0 8px;font-size:16px}
+    label{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}
+    input[type=text],input[type=password],textarea,select{width:100%;padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.03);background:var(--glass);color:inherit}
+    button{background:var(--accent);border:none;color:#042028;padding:8px 10px;border-radius:8px;cursor:pointer}
+    .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+    pre{background:#04101a;padding:10px;border-radius:8px;overflow:auto;color:#bfeefb}
+    small.hint{color:var(--muted);display:block;margin-top:6px}
+    .section-explain{font-size:13px;color:var(--muted);margin-bottom:8px}
+    .kbd{background:#071828;padding:3px 6px;border-radius:6px;border:1px solid rgba(255,255,255,0.02);font-family:monospace}
+  </style>
+  <script src="https://unpkg.com/tweetnacl@1.0.3/nacl.min.js"></script>
+  <script src="https://unpkg.com/tweetnacl-util@0.15.1/nacl-util.min.js"></script>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Crypto Authentication Demo</h1>
+      <p class="lead">Interactive demos: PBKDF2 password hashing, HMAC, Ed25519/ECDSA signing, JWT, challenge–response, AES‑GCM, and mock certificate verify.</p>
+    </div>
+  </header>
+
+  <section class="card">
+    <h2>Authentication — Introduction & cryptographic relationship</h2>
+    <div class="section-explain">Authentication is the process of proving identity or the origin of data. In cryptography, authentication is achieved by proving possession of secrets (symmetric keys, passwords) or private keys (asymmetric), and by ensuring message integrity and freshness. The demos below implement practical methods: password hashing, MACs (HMAC), digital signatures, tokens (JWT), challenge–response, and certificate-based verification.</div>
+
+    <details>
+      <summary><strong>How these topics relate to Authentication</strong></summary>
+      <div class="theory">
+        <p>At a high level:</p>
+        <ul>
+          <li><strong>Password hashing</strong> (PBKDF2/Argon2) hardens stored credentials so authentication checks (password verification) remain secure even if storage is leaked.</li>
+          <li><strong>HMAC</strong> (symmetric MAC) lets two parties sharing a secret authenticate messages or tokens (e.g., HS256 JWTs).</li>
+          <li><strong>Digital signatures</strong> allow public verification of data origin and are the basis for PKI, certificates, and asymmetric authentication.</li>
+          <li><strong>JWTs</strong> are signed tokens that carry claims — they combine authentication and session management when used correctly (short-lived, validated).</li>
+          <li><strong>Certificates</strong> bind public keys to identities; verifying a certificate's signature is a core cryptographic step in establishing trust (TLS).</li>
+        </ul>
+      </div>
+    </details>
+
+    <details>
+      <summary><strong>Requested topics covered (quick map)</strong></summary>
+      <div class="theory">
+        <ol>
+          <li>Password hashing & verification (PBKDF2, HMAC context)</li>
+          <li>Signing and Verification (used in MFA flows and token issuance)</li>
+          <li>Keypairs & Digital Signatures (Ed25519 / ECDSA)</li>
+          <li>JWT creation & verification (HS256 and guidelines)</li>
+          <li>Certificate loading & signature verification (mock X.509 step)</li>
+        </ol>
+      </div>
+    </details>
+  </section>
+
+  <main class="grid"><main class="grid">
+    <section class="card" id="pbkdf2">
+      <h2>Password hashing (PBKDF2)</h2>
+      <div class="section-explain">Derive a key from a password (PBKDF2). Shows salt, iterations, and derived key (hex). Use high iteration counts for security.</div>
+      <details>
+        <summary><strong>Theory — Password hashing & verification</strong></summary>
+        <div class="theory">
+          <p><strong>What:</strong> Password hashing transforms a password into a stored verifier (hash) using a salt and work factor. The verifier is compared during login to authenticate the user.</p>
+          <p><strong>How:</strong> Use a KDF such as PBKDF2, bcrypt, or Argon2id. KDFs take a password and salt and run an expensive function (iterations / memory cost) to slow brute-force attacks.</p>
+          <p><strong>Verification:</strong> On login, re-derive the key using the stored salt and iterations and compare the result. Use constant-time comparison on servers.</p>
+          <p><strong>Best practice:</strong> use a unique salt per password, choose a strong work factor (e.g., PBKDF2 100k+ iterations or Argon2id parameters), and migrate to Argon2 when possible.</p>
+        </div>
+      </details>
+      <label>Password</label>
+      <input id="pwd_input" type="password" placeholder="Enter password" />
+      <label>Iterations</label>
+      <input id="pwd_iter" type="text" value="150000" />
+      <div class="row">
+        <button id="btn_hash_pwd">Hash password</button>
+        <button id="btn_verify_pwd">Verify entered vs last hash</button>
+      </div>
+      <small class="hint">Salt and hash are kept in-page for demo only.</small>
+      <pre id="pwd_output">No hash yet.</pre>
+    </section>
+
+    <section class="card" id="hmac">
+      <h2>HMAC (HMAC-SHA-256)</h2>
+      <div class="section-explain">Compute or verify HMAC using a secret key. Symmetric MAC for message authentication.</div>
+      <details>
+        <summary><strong>Theory — HMAC & message verification</strong></summary>
+        <div class="theory">
+          <p><strong>What:</strong> HMAC is a keyed-hash message authentication code that provides integrity and authenticity for messages between parties sharing a secret.</p>
+          <p><strong>Construction:</strong> HMAC wraps a secure hash (SHA-256) with inner/outer keyed pads to produce a MAC: <code>HMAC(K,m)=H((K'⊕opad) ∥ H((K'⊕ipad) ∥ m))</code>.</p>
+          <p><strong>Use:</strong> verify API requests, sign tokens (HS256 JWT), and build symmetric challenge–response flows.</p>
+          <p><strong>Security notes:</strong> protect the secret key, use constant-time comparison, rotate keys periodically, and avoid using the same symmetric key where asymmetric keys are required.</p>
+        </div>
+      </details>
+      <label>Secret key</label>
+      <input id="hmac_key" type="text" value="demo-shared-secret" />
+      <label>Message</label>
+      <input id="hmac_msg" type="text" value="Hello, authenticate me" />
+      <div class="row">
+        <button id="btn_hmac_compute">Compute HMAC</button>
+        <button id="btn_hmac_verify">Verify (recompute)</button>
+      </div>
+      <pre id="hmac_output">HMAC not computed yet.</pre>
+    </section>
+
+    <section class="card" id="asym">
+      <h2>Asymmetric keys & signatures (Ed25519 / ECDSA)</h2>
+      <div class="section-explain">Generate keypairs, sign messages and verify signatures. Uses Web Crypto Ed25519 if available, otherwise TweetNaCl fallback.</div>
+      <details>
+        <summary><strong>Theory — Keypairs & digital signatures</strong></summary>
+        <div class="theory">
+          <p><strong>Keypairs:</strong> asymmetric crypto uses a private key (kept secret) and a public key (distributed). Common curves: Ed25519/X25519 and NIST P-256.</p>
+          <p><strong>Signatures:</strong> signing proves message origin and integrity. Ed25519 is deterministic and avoids nonce pitfalls; ECDSA requires secure nonce generation (or RFC6979 deterministic nonce).</p>
+          <p><strong>MFA context:</strong> signatures can be part of multi-factor flows (possession of private key + another factor like password or OTP) to strengthen authentication.</p>
+          <p><strong>Key management:</strong> protect private keys (HSM, secure storage), publish public keys (or certificates), and rotate/revoke keys when compromised.</p>
+        </div>
+      </details>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button id="btn_gen_ed">Generate Ed25519 keypair</button>
+        <button id="btn_gen_ecdsa">Generate ECDSA P-256 keypair</button>
+      </div>
+      <label>Message to sign</label>
+      <input id="asym_msg" type="text" value="Important message" />
+      <div class="row">
+        <button id="btn_sign">Sign</button>
+        <button id="btn_verify">Verify</button>
+      </div>
+      <small class="hint">Public/private keys are exported to JWK/PEM for viewing; private key stays in-page only.</small>
+      <pre id="asym_output">No keys yet.</pre>
+    </section>
+
+    <section class="card" id="jwt">
+      <h2>JWT creation & verification (HS256)</h2>
+      <div class="section-explain">Create a simple signed JWT using HMAC-SHA256 (HS256). You can also paste a JWT to verify.</div>
+      <details>
+        <summary><strong>Theory — JWTs & token-based auth</strong></summary>
+        <div class="theory">
+          <p><strong>Structure:</strong> JWT = base64url(header) + '.' + base64url(payload) + '.' + signature.</p>
+          <p><strong>Signing options:</strong> HS256 uses a shared secret (HMAC). RS256/ES256 use asymmetric keys (private key to sign, public to verify). Prefer asymmetric for distributed verification and non-repudiation.</p>
+          <p><strong>Validation:</strong> always verify signature, check <code>exp</code>/<code>nbf</code>/<code>iss</code>/<code>aud</code>, and avoid trusting tokens without validation. Use short-lived access tokens and refresh tokens.</p>
+          <p><strong>Pitfalls:</strong> algorithm confusion attacks (don’t accept tokens that claim <code>alg: none</code>), and don’t store sensitive secrets inside JWT payloads.</p>
+        </div>
+      </details>
+      <label>JWT secret</label>
+      <input id="jwt_secret" type="text" value="jwt-demo-secret" />
+      <label>Payload (JSON)</label>
+      <textarea id="jwt_payload" rows="4">{"sub":"user123","exp":9999999999}</textarea>
+      <div class="row">
+        <button id="btn_create_jwt">Create JWT (HS256)</button>
+        <button id="btn_verify_jwt">Verify JWT</button>
+      </div>
+      <pre id="jwt_output">JWT output will appear here.</pre>
+    </section>
+
+    <section class="card" id="cr">
+      <h2>Challenge–Response</h2>
+      <div class="section-explain">Server issues a challenge; client computes response using either HMAC (symmetric) or signature (asymmetric).</div>
+      <div class="row">
+        <button id="btn_cr_gen">Server: Generate challenge</button>
+      </div>
+      <label>Challenge</label>
+      <input id="cr_challenge" type="text" readonly />
+      <label>Symmetric secret (for HMAC)</label>
+      <input id="cr_secret" type="text" value="demo-shared-secret" />
+      <div class="row">
+        <button id="btn_cr_hmac_resp">Client: Respond (HMAC)</button>
+        <button id="btn_cr_sign_resp">Client: Respond (Sign with private key)</button>
+        <button id="btn_cr_verify">Server: Verify response</button>
+      </div>
+      <pre id="cr_output">No challenge yet.</pre>
+    </section>
+
+    <section class="card" id="aead">
+      <h2>AES-GCM (AEAD) encrypt / decrypt</h2>
+      <div class="section-explain">Derive AES-GCM key from password (PBKDF2) and encrypt/decrypt text. Shows IV and salt used.</div>
+      <label>Password</label>
+      <input id="aead_pwd" type="password" value="my-enc-pass" />
+      <label>Plaintext</label>
+      <textarea id="aead_plain" rows="3">Message to encrypt</textarea>
+      <div class="row">
+        <button id="btn_aead_encrypt">Encrypt</button>
+        <button id="btn_aead_decrypt">Decrypt (use last ciphertext)</button>
+      </div>
+      <pre id="aead_output">No ciphertext yet.</pre>
+    </section>
+
+    <section class="card" id="cert">
+      <h2>Mock Certificate verify</h2>
+      <div class="section-explain">Paste a message (TBSCertificate), its signature (base64) and a public key (PEM or JWK). The demo will verify the signature. This mocks X.509 signature verification step.</div>
+      <details>
+        <summary><strong>Theory — Certificate loading & signature verification</strong></summary>
+        <div class="theory">
+          <p><strong>X.509 overview:</strong> certificates bind an identity to a public key and are signed by issuers (CAs). The cryptographic core is verifying the issuer's signature over the TBSCertificate data.</p>
+          <p><strong>Verification steps:</strong> parse the certificate, extract TBSCertificate bytes and signature, import issuer public key, then verify signature with appropriate algorithm (RSA/ECDSA).</p>
+          <p><strong>Full validation:</strong> also requires chain building, expiry checks, revocation (CRL/OCSP), and hostname/usage checks — this demo only demonstrates the cryptographic signature check.</p>
+        </div>
+      </details>
+      <label>Data to verify (base64 or text)</label>
+      <textarea id="cert_data" rows="3">Sample TBSCertificate data</textarea>
+      <label>Signature (base64)</label>
+      <input id="cert_sig" type="text" />
+      <label>Public key (PEM or JWK json)</label>
+      <textarea id="cert_pub" rows="4">Paste PEM (-----BEGIN PUBLIC KEY-----...)</textarea>
+      <div class="row">
+        <button id="btn_cert_verify">Verify signature</button>
+      </div>
+      <pre id="cert_output">No verification yet.</pre>
+    </section>
+
+  </main>
+
+<script>
+const enc = new TextEncoder();
+const dec = new TextDecoder();
+function toHex(bytes){ return Array.from(bytes).map(b=>b.toString(16).padStart(2,'0')).join(''); }
+function fromHex(hex){ if(!hex) return new Uint8Array(); const h = hex.replace(/[^0-9a-f]/gi,''); const out = new Uint8Array(h.length/2); for(let i=0;i<out.length;i++) out[i]=parseInt(h.substr(i*2,2),16); return out; }
+function base64ToUint8(b64){ try{ return Uint8Array.from(atob(b64), c=>c.charCodeAt(0)); }catch(e){ return new Uint8Array(); }}
+function uint8ToBase64(u8){ let s=''; for(let i=0;i<u8.length;i++) s+=String.fromCharCode(u8[i]); return btoa(s); }
+function base64UrlEncode(buf){ let b64 = (typeof buf === 'string')? btoa(buf) : uint8ToBase64(buf); return b64.replace(/=+$/,'').replace(/\+/g,'-').replace(/\//g,'_'); }
+function base64UrlDecode(str){ str = str.replace(/-/g,'+').replace(/_/g,'/'); while(str.length%4) str+='='; return base64ToUint8(str); }
+
+let storedPwd = null;
+async function getPasswordKey(password){ return crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits','deriveKey']); }
+async function deriveKeyBytes(password, salt, iterations){ const keyMaterial = await getPasswordKey(password); const key = await crypto.subtle.deriveKey({name:'PBKDF2', salt, iterations, hash:'SHA-256'}, keyMaterial, {name:'HMAC', hash:'SHA-256', length:256}, true, ['sign']); const raw = await crypto.subtle.exportKey('raw', key); return new Uint8Array(raw); }
+
+document.getElementById('btn_hash_pwd').addEventListener('click', async()=>{
+  const p=document.getElementById('pwd_input').value; const iter = Number(document.getElementById('pwd_iter').value)||150000;
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  try{
+    const hash = await deriveKeyBytes(p,salt,iter);
+    storedPwd={salt,iter,hash};
+    document.getElementById('pwd_output').textContent = `salt(hex): ${toHex(salt)}\niterations: ${iter}\nderived (hex): ${toHex(hash)}`;
+  }catch(e){ document.getElementById('pwd_output').textContent = 'Error: '+e }
+});
+
+document.getElementById('btn_verify_pwd').addEventListener('click', async()=>{
+  if(!storedPwd){ document.getElementById('pwd_output').textContent='No stored hash to verify against.'; return; }
+  const p=document.getElementById('pwd_input').value; const ok = await deriveKeyBytes(p,storedPwd.salt,storedPwd.iter);
+  const match = ok.length===storedPwd.hash.length && ok.every((b,i)=>b===storedPwd.hash[i]);
+  document.getElementById('pwd_output').textContent += `\nverification: ${match? 'MATCH' : 'NO MATCH'}`;
+});
+
+let lastHmac = null;
+async function computeHmacRaw(secret, message){ const key = await crypto.subtle.importKey('raw', enc.encode(secret), {name:'HMAC', hash:'SHA-256'}, false, ['sign','verify']); const sig = await crypto.subtle.sign('HMAC', key, enc.encode(message)); return new Uint8Array(sig); }
+
+document.getElementById('btn_hmac_compute').addEventListener('click', async()=>{
+  const key=document.getElementById('hmac_key').value; const msg=document.getElementById('hmac_msg').value;
+  try{ lastHmac = await computeHmacRaw(key,msg); document.getElementById('hmac_output').textContent = `HMAC (hex): ${toHex(lastHmac)}`;}catch(e){document.getElementById('hmac_output').textContent='Error: '+e}
+});
+
+document.getElementById('btn_hmac_verify').addEventListener('click', async()=>{
+  if(!lastHmac){ document.getElementById('hmac_output').textContent='No stored HMAC to verify against.'; return; }
+  const key=document.getElementById('hmac_key').value; const msg=document.getElementById('hmac_msg').value;
+  try{ const recomputed = await computeHmacRaw(key,msg); const ok = recomputed.length===lastHmac.length && recomputed.every((b,i)=>b===lastHmac[i]); document.getElementById('hmac_output').textContent = `Recomputed HMAC (hex): ${toHex(recomputed)}\nverification: ${ok}`; }catch(e){document.getElementById('hmac_output').textContent='Error: '+e}
+});
+
+let currentKeyPair = {type:null, publicKey:null, privateKey:null, jsPriv:null};
+async function exportKeyPEM(key, isPublic){ const fmt = isPublic? 'spki' : 'pkcs8'; const exported = await crypto.subtle.exportKey(fmt, key); const b64 = uint8ToBase64(new Uint8Array(exported)); const pemHead = isPublic? '-----BEGIN PUBLIC KEY-----' : '-----BEGIN PRIVATE KEY-----'; const pemFoot = isPublic? '-----END PUBLIC KEY-----' : '-----END PRIVATE KEY-----'; return pemHead+"\n"+b64.match(/.{1,64}/g).join('\n')+"\n"+pemFoot; }
+
+async function generateEd25519(){
+  try{
+    const kp = await crypto.subtle.generateKey({name:'Ed25519'}, true, ['sign','verify']);
+    currentKeyPair = {type:'ed25519', publicKey:kp.publicKey, privateKey:kp.privateKey, jsPriv:null};
+    const pubpem = await exportKeyPEM(kp.publicKey,true);
+    document.getElementById('asym_output').textContent = `Ed25519 keypair generated. Public PEM:\n${pubpem}`;
+  }catch(e){
+    const keys = nacl.sign.keyPair(); currentKeyPair = {type:'nacl', publicKey:keys.publicKey, privateKey:null, jsPriv:keys.secretKey};
+    const pub = nacl.util.encodeBase64(keys.publicKey);
+    document.getElementById('asym_output').textContent = `TweetNaCl Ed25519 (fallback) generated. Public (base64): ${pub}`;
+  }
+}
+
+async function generateEcdsa(){ try{
+    const kp = await crypto.subtle.generateKey({name:'ECDSA', namedCurve:'P-256'}, true, ['sign','verify']);
+    currentKeyPair = {type:'ecdsa', publicKey:kp.publicKey, privateKey:kp.privateKey, jsPriv:null};
+    const pubpem = await exportKeyPEM(kp.publicKey,true);
+    document.getElementById('asym_output').textContent = `ECDSA P-256 generated. Public PEM:\n${pubpem}`;
+  }catch(e){ document.getElementById('asym_output').textContent='Error generating ECDSA:'+e }
+}
+
+document.getElementById('btn_gen_ed').addEventListener('click', generateEd25519);
+document.getElementById('btn_gen_ecdsa').addEventListener('click', generateEcdsa);
+
+document.getElementById('btn_sign').addEventListener('click', async()=>{
+  const msg = document.getElementById('asym_msg').value;
+  try{
+    if(currentKeyPair.type === 'ed25519' && currentKeyPair.privateKey){
+      const sig = await crypto.subtle.sign('Ed25519', currentKeyPair.privateKey, enc.encode(msg));
+      currentKeyPair.lastSig = new Uint8Array(sig);
+      document.getElementById('asym_output').textContent += `\nSigned (Ed25519) (hex): ${toHex(new Uint8Array(sig))}`;
+    }else if(currentKeyPair.type==='nacl' && currentKeyPair.jsPriv){
+      const s = nacl.sign.detached(nacl.util.decodeUTF8(msg), currentKeyPair.jsPriv);
+      currentKeyPair.lastSig = s; document.getElementById('asym_output').textContent += `\nSigned (nacl) (base64): ${nacl.util.encodeBase64(s)}`;
+    }else if(currentKeyPair.type==='ecdsa' && currentKeyPair.privateKey){
+      const sig = await crypto.subtle.sign({name:'ECDSA', hash:{name:'SHA-256'}}, currentKeyPair.privateKey, enc.encode(msg));
+      currentKeyPair.lastSig = new Uint8Array(sig);
+      document.getElementById('asym_output').textContent += `\nSigned (ECDSA) (hex): ${toHex(new Uint8Array(sig))}`;
+    }else{ document.getElementById('asym_output').textContent = 'No usable keypair for signing. Generate keys first.' }
+  }catch(e){ document.getElementById('asym_output').textContent = 'Sign error: '+e }
+});
+
+document.getElementById('btn_verify').addEventListener('click', async()=>{
+  const msg = document.getElementById('asym_msg').value;
+  try{
+    if(currentKeyPair.type==='ed25519' && currentKeyPair.publicKey && currentKeyPair.lastSig){
+      const ok = await crypto.subtle.verify('Ed25519', currentKeyPair.publicKey, currentKeyPair.lastSig, enc.encode(msg));
+      document.getElementById('asym_output').textContent += `\nVerify (Ed25519): ${ok}`;
+    }else if(currentKeyPair.type==='nacl' && currentKeyPair.jsPriv && currentKeyPair.lastSig){
+      const ok2 = nacl.sign.detached.verify(nacl.util.decodeUTF8(msg), currentKeyPair.lastSig, currentKeyPair.jsPriv.subarray(32));
+      document.getElementById('asym_output').textContent += `\nVerify (nacl): ${ok2}`;
+    }else if(currentKeyPair.type==='ecdsa' && currentKeyPair.publicKey && currentKeyPair.lastSig){
+      const ok = await crypto.subtle.verify({name:'ECDSA', hash:{name:'SHA-256'}}, currentKeyPair.publicKey, currentKeyPair.lastSig, enc.encode(msg));
+      document.getElementById('asym_output').textContent += `\nVerify (ECDSA): ${ok}`;
+    }else{ document.getElementById('asym_output').textContent = 'No signature or public key available to verify.' }
+  }catch(e){ document.getElementById('asym_output').textContent = 'Verify error: '+e }
+});
+
+function b64urlEncodeUtf8(str){ return base64UrlEncode(unescape(encodeURIComponent(str))); }
+function b64urlEncodeObj(obj){ return b64urlEncodeUtf8(JSON.stringify(obj)); }
+
+async function createHS256JWT(payloadObj, secret){ const header = {alg:'HS256',typ:'JWT'}; const headerB = b64urlEncodeObj(header); const payloadB = b64urlEncodeObj(payloadObj); const data = headerB + '.' + payloadB; const sig = await computeHmacRaw(secret, data); return data + '.' + base64UrlEncode(sig); }
+
+document.getElementById('btn_create_jwt').addEventListener('click', async()=>{
+  try{
+    const secret=document.getElementById('jwt_secret').value; const payload=JSON.parse(document.getElementById('jwt_payload').value);
+    const token = await createHS256JWT(payload, secret);
+    document.getElementById('jwt_output').textContent = token;
+  }catch(e){ document.getElementById('jwt_output').textContent = 'Error creating JWT: '+e }
+});
+
+document.getElementById('btn_verify_jwt').addEventListener('click', async()=>{
+  const token = document.getElementById('jwt_output').textContent.trim(); const secret=document.getElementById('jwt_secret').value;
+  if(!token){ document.getElementById('jwt_output').textContent='Paste a JWT into the output area then click Verify.'; return; }
+  try{
+    const parts = token.split('.'); if(parts.length!==3) throw 'Malformed JWT'; const data = parts[0]+'.'+parts[1]; const sig = base64UrlDecode(parts[2]); const recomputed = await computeHmacRaw(secret, data); const match = recomputed.length===sig.length && recomputed.every((b,i)=>b===sig[i]); document.getElementById('jwt_output').textContent = `Verification: ${match}\nHeader: ${decodeURIComponent(escape(atob(parts[0].replace(/-/g,'+').replace(/_/g,'/'))))}\nPayload: ${decodeURIComponent(escape(atob(parts[1].replace(/-/g,'+').replace(/_/g,'/'))))}`;
+  }catch(e){ document.getElementById('jwt_output').textContent = 'Verify error: '+e }
+});
+
+let cr_state = {challenge:null, response:null, mode:null};
+
+document.getElementById('btn_cr_gen').addEventListener('click', ()=>{
+  const c = crypto.getRandomValues(new Uint8Array(16)); cr_state.challenge = c; document.getElementById('cr_challenge').value = toHex(c);
+  document.getElementById('cr_output').textContent = 'Server generated challenge (hex): '+toHex(c);
+});
+
+document.getElementById('btn_cr_hmac_resp').addEventListener('click', async()=>{
+  if(!cr_state.challenge){ document.getElementById('cr_output').textContent='No challenge. Generate one first.'; return; }
+  const secret = document.getElementById('cr_secret').value; const msgHex = toHex(cr_state.challenge);
+  const resp = await computeHmacRaw(secret, msgHex);
+  cr_state.response = resp; cr_state.mode='hmac'; document.getElementById('cr_output').textContent = `Client HMAC response (hex): ${toHex(resp)}`;
+});
+
+document.getElementById('btn_cr_sign_resp').addEventListener('click', async()=>{
+  if(!cr_state.challenge){ document.getElementById('cr_output').textContent='No challenge. Generate one first.'; return; }
+  if(!currentKeyPair || !currentKeyPair.privateKey && !currentKeyPair.jsPriv){ document.getElementById('cr_output').textContent='No private key available. Generate a keypair first.'; return; }
+  const msgHex = toHex(cr_state.challenge);
+  if(currentKeyPair.type==='ed25519' && currentKeyPair.privateKey){ const sig = await crypto.subtle.sign('Ed25519', currentKeyPair.privateKey, enc.encode(msgHex)); cr_state.response = new Uint8Array(sig); cr_state.mode='sig'; document.getElementById('cr_output').textContent = `Client signature (hex): ${toHex(cr_state.response)}`; }
+  else if(currentKeyPair.type==='nacl' && currentKeyPair.jsPriv){ const sig = nacl.sign.detached(nacl.util.decodeUTF8(msgHex), currentKeyPair.jsPriv); cr_state.response = sig; cr_state.mode='sig'; document.getElementById('cr_output').textContent = `Client signature (base64): ${nacl.util.encodeBase64(sig)}`; }
+  else if(currentKeyPair.type==='ecdsa' && currentKeyPair.privateKey){ const sig = await crypto.subtle.sign({name:'ECDSA', hash:{name:'SHA-256'}}, currentKeyPair.privateKey, enc.encode(msgHex)); cr_state.response = new Uint8Array(sig); cr_state.mode='sig'; document.getElementById('cr_output').textContent = `Client ECDSA signature (hex): ${toHex(cr_state.response)}`; }
+  else document.getElementById('cr_output').textContent='Unsupported key type for signing.';
+});
+
+document.getElementById('btn_cr_verify').addEventListener('click', async()=>{
+  if(!cr_state.challenge || !cr_state.response){ document.getElementById('cr_output').textContent='Missing challenge or response.'; return; }
+  if(cr_state.mode==='hmac'){ const secret=document.getElementById('cr_secret').value; const recomputed = await computeHmacRaw(secret,toHex(cr_state.challenge)); const ok = recomputed.length===cr_state.response.length && recomputed.every((b,i)=>b===cr_state.response[i]); document.getElementById('cr_output').textContent = `Server verification (HMAC): ${ok}`; }
+  else if(cr_state.mode==='sig'){ if(currentKeyPair.type==='ed25519' && currentKeyPair.publicKey){ const ok = await crypto.subtle.verify('Ed25519', currentKeyPair.publicKey, cr_state.response, enc.encode(toHex(cr_state.challenge))); document.getElementById('cr_output').textContent = `Server verification (Ed25519): ${ok}`; }
+    else if(currentKeyPair.type==='nacl'){ const ok = nacl.sign.detached.verify(nacl.util.decodeUTF8(toHex(cr_state.challenge)), cr_state.response, currentKeyPair.jsPriv.subarray(32)); document.getElementById('cr_output').textContent = `Server verification (nacl): ${ok}`; }
+    else if(currentKeyPair.type==='ecdsa' && currentKeyPair.publicKey){ const ok = await crypto.subtle.verify({name:'ECDSA', hash:{name:'SHA-256'}}, currentKeyPair.publicKey, cr_state.response, enc.encode(toHex(cr_state.challenge))); document.getElementById('cr_output').textContent = `Server verification (ECDSA): ${ok}`; }
+    else document.getElementById('cr_output').textContent = 'Unsupported for verification.';
+  } else document.getElementById('cr_output').textContent = 'Unknown response mode.';
+});
+
+let lastAead = null;
+async function deriveAesKeyFromPassword(password, salt, iterations=200000){ const keyMaterial = await getPasswordKey(password); return crypto.subtle.deriveKey({name:'PBKDF2', salt, iterations, hash:'SHA-256'}, keyMaterial, {name:'AES-GCM', length:256}, false, ['encrypt','decrypt']); }
+
+document.getElementById('btn_aead_encrypt').addEventListener('click', async()=>{
+  const pwd=document.getElementById('aead_pwd').value; const plain = document.getElementById('aead_plain').value;
+  const salt = crypto.getRandomValues(new Uint8Array(16)); const iv = crypto.getRandomValues(new Uint8Array(12));
+  try{
+    const key = await deriveAesKeyFromPassword(pwd,salt,200000);
+    const ct = await crypto.subtle.encrypt({name:'AES-GCM', iv}, key, enc.encode(plain));
+    lastAead = {salt,iv,ciphertext:new Uint8Array(ct)};
+    document.getElementById('aead_output').textContent = `ciphertext(base64): ${uint8ToBase64(lastAead.ciphertext)}\niv(hex): ${toHex(iv)}\nsalt(hex): ${toHex(salt)}`;
+  }catch(e){ document.getElementById('aead_output').textContent = 'Encrypt error: '+e }
+});
+
+document.getElementById('btn_aead_decrypt').addEventListener('click', async()=>{
+  if(!lastAead){ document.getElementById('aead_output').textContent='No ciphertext to decrypt.'; return; }
+  const pwd=document.getElementById('aead_pwd').value;
+  try{
+    const key = await deriveAesKeyFromPassword(pwd,lastAead.salt,200000);
+    const pt = await crypto.subtle.decrypt({name:'AES-GCM', iv:lastAead.iv}, key, lastAead.ciphertext);
+    document.getElementById('aead_output').textContent = `decrypted: ${dec.decode(pt)}`;
+  }catch(e){ document.getElementById('aead_output').textContent = 'Decrypt error or authentication failed: '+e }
+});
+
+async function importPemPublicKey(pem){
+  pem = pem.trim(); if(pem.startsWith('{')){ const jwk = JSON.parse(pem); return crypto.subtle.importKey('jwk', jwk, {name: jwk.kty==='RSA'? 'RSASSA-PKCS1-v1_5' : 'ECDSA', hash:{name:'SHA-256'}}, true, ['verify']); }
+  const b64 = pem.replace(/-----.*?-----/g,'').replace(/\s+/g,''); const raw = base64ToUint8(b64);
+  try{ return crypto.subtle.importKey('spki', raw.buffer, {name:'RSASSA-PKCS1-v1_5', hash:{name:'SHA-256'}}, true, ['verify']); }catch(e){
+    return crypto.subtle.importKey('spki', raw.buffer, {name:'ECDSA', namedCurve:'P-256'}, true, ['verify']); }
+}
+
+document.getElementById('btn_cert_verify').addEventListener('click', async()=>{
+  const data = document.getElementById('cert_data').value; const sigB64 = document.getElementById('cert_sig').value.trim(); const pub = document.getElementById('cert_pub').value;
+  if(!data || !sigB64 || !pub){ document.getElementById('cert_output').textContent='Provide data, signature (base64) and public key (PEM or JWK).'; return; }
+  try{
+    const pk = await importPemPublicKey(pub);
+    const sig = base64ToUint8(sigB64);
+    let dataBytes; try{ dataBytes = base64ToUint8(data); if(dataBytes.length===0) throw 'not base64'; }catch(e){ dataBytes = enc.encode(data);} 
+    const algo = pk.algorithm && pk.algorithm.name === 'ECDSA' ? {name:'ECDSA', hash:{name:'SHA-256'}} : {name:'RSASSA-PKCS1-v1_5', hash:{name:'SHA-256'}};
+    const ok = await crypto.subtle.verify(algo, pk, sig, dataBytes);
+    document.getElementById('cert_output').textContent = `Signature valid: ${ok}`;
+  }catch(e){ document.getElementById('cert_output').textContent = 'Verify error: '+e }
+});
+
+</script>
+</body>
+</html>
