@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Auth Toolkit — Demo</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="brand">
+      <img class="avatar" src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40'><rect width='100%' height='100%' fill='%2375a3ff'/><text x='50%' y='55%' font-size='20' text-anchor='middle' fill='white' font-family='Arial'>A</text></svg>" alt="Avatar">
+      <div>
+        <h1>Authentication Toolkit — Demo</h1>
+        <p class="subtitle">Modular auth demo with extensions & persistence</p>
+      </div>
+    </div>
+
+    <div class="controls">
+      <label class="theme-toggle">
+        <input id="themeToggle" type="checkbox">
+        <span class="toggle-label">Dark</span>
+      </label>
+      <button id="extensionsBtn" class="btn">Extensions</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="cards">
+      <article class="card">
+        <h2>Credentials</h2>
+        <div class="field">
+          <label for="username">Username</label>
+          <input id="username" placeholder="alice@example.com">
+        </div>
+        <div class="field">
+          <label for="password">Password</label>
+          <input id="password" type="password" placeholder="••••••••">
+        </div>
+        <div class="actions">
+          <button id="loginBtn" class="btn primary">Simulate Login</button>
+        </div>
+        <pre id="loginResult" class="result" hidden></pre>
+      </article>
+
+      <article class="card">
+        <h2>Session</h2>
+        <div class="field">
+          <label>Authenticated</label>
+          <div id="authStatus">false</div>
+        </div>
+        <div class="field">
+          <label>Token</label>
+          <code id="token">—</code>
+        </div>
+        <div class="actions">
+          <button id="clearStateBtn" class="btn">Clear State</button>
+        </div>
+      </article>
+
+      <article class="card">
+        <h2>Extensions</h2>
+        <div id="extensionsList" class="extensions-list"></div>
+        <div class="actions">
+          <input id="importFile" type="file" accept="application/json" hidden>
+          <button id="exportBtn" class="btn">Export State</button>
+          <button id="importBtn" class="btn">Import State</button>
+        </div>
+      </article>
+    </section>
+  </main>
+
+  <div id="extensionsPanel" class="panel" hidden>
+    <div class="panel-inner">
+      <h3>Extensions</h3>
+      <div id="extensionsManager"></div>
+      <div class="panel-actions">
+        <button id="closeExt" class="btn">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="auth.js" type="module"></script>
+</body>
+</html>
